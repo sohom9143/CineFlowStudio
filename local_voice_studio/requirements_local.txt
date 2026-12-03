@@ -1,0 +1,14 @@
+gradio>=4.44.0
+torch>=2.2.0
+torchaudio>=2.2.0
+numpy>=1.26.0
+scipy>=1.11.0
+soundfile>=0.12.1
+librosa>=0.10.1
+transformers>=4.44.0
+accelerate>=0.33.0
+huggingface_hub>=0.24.0
+# Chatterbox Multilingual (Resemble AI) & IndicF5 (AI4Bharat)
+chatterbox-tts>=0.1.2
+# Optional: IndicF5 can be installed from git if using AI4Bharat IndicF5 directly:
+# git+https://github.com/AI4Bharat/IndicF5.git
