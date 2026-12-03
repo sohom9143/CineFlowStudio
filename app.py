@@ -1468,6 +1468,105 @@ def build_gradio_ui(app_instance: CineFlowApp) -> gr.Blocks:
                     pro_telemetry = gr.Markdown(value=app_instance.get_telemetry_markdown())
                     pro_status = gr.Markdown("Ready to render professional video.")
 
+            with gr.TabItem("🧬 Precision DoRA Trainer", id="tab_dora"):
+                gr.Markdown(
+                    "### 🧬 Precision Face DoRA Training (15GB T4 / Local)\n"
+                    "Auto-curates a balanced 50% close-up / 50% medium dataset, binds identity to `<CHAR_NAME>_FACE`, "
+                    "and trains `use_dora=True` (`r=32`, `AdamW8bit`, `snr_gamma=5.0`)."
+                )
+                with gr.Row():
+                    dora_char_name = gr.Textbox(label="Character Name", placeholder="e.g., Neel")
+                    dora_quality = gr.Radio(
+                        choices=["Fast Preview: 500 steps", "Cinema Master: 1000 steps"],
+                        value="Fast Preview: 500 steps",
+                        label="Training Quality",
+                    )
+                dora_photos = gr.File(
+                    label="Upload 15-20 Face Photos",
+                    file_count="multiple",
+                    file_types=["image"],
+                )
+                dora_train_btn = gr.Button("🚀 Start Precision DoRA Training", variant="primary")
+                dora_log = gr.Textbox(label="DoRA Training Telemetry", lines=8, interactive=False)
+
+                def on_train_dora(c_name, photos, quality_preset):
+                    if not c_name or not c_name.strip():
+                        return "⚠️ Please enter a Character Name."
+                    if not photos:
+                        return "⚠️ Please upload face photos."
+                    from modules.precision_lora_trainer import DoRATrainingConfig, train_character_dora
+
+                    clean_name = c_name.strip().replace(" ", "_")
+                    steps = 500 if "500" in quality_preset else 1000
+                    paths = [p.name if hasattr(p, "name") else str(p) for p in (photos if isinstance(photos, list) else [photos])]
+                    cfg = DoRATrainingConfig(char_name=clean_name, image_paths=paths, max_train_steps=steps)
+                    logs = [f"Starting Precision DoRA training for {clean_name} ({steps} steps)..."]
+
+                    def _cb(step, total, loss, msg):
+                        logs.append(msg)
+
+                    out_path = train_character_dora(cfg, progress_cb=_cb)
+                    logs.append(f"✅ Saved DoRA weights: {out_path}")
+                    return "\n".join(logs[-15:])
+
+                dora_train_btn.click(
+                    fn=on_train_dora,
+                    inputs=[dora_char_name, dora_photos, dora_quality],
+                    outputs=[dora_log],
+                )
+
+            with gr.TabItem("🎙️ Local Voice Studio", id="tab_voice"):
+                gr.Markdown(
+                    "### 🎙️ Local Voice Cloning & Dialogue (.wav)\n"
+                    "Clone voices from 10-second samples and generate **Bengali, Hindi, and Indian English** dialogue "
+                    "using **Chatterbox Multilingual** or **AI4Bharat IndicF5**."
+                )
+                from local_voice_studio.local_voice_app import (
+                    DEFAULT_CAST as _LV_CAST,
+                    SUPPORTED_LANGUAGES as _LV_LANGS,
+                    generate_dialogue as _lv_generate,
+                    list_registered_voices as _lv_list_voices,
+                    register_character_voice as _lv_register,
+                )
+                with gr.Row():
+                    lv_cast_dd = gr.Dropdown(choices=_LV_CAST, value="Neel", label="Cast Character")
+                    lv_custom_name = gr.Textbox(label="Or Custom Character Name", placeholder="Optional")
+                lv_sample_audio = gr.Audio(label="10s Reference Voice Sample (.wav / .mp3)", type="filepath")
+                lv_reg_btn = gr.Button("Normalize (24kHz Mono) & Save Voice", variant="secondary")
+                lv_reg_status = gr.Textbox(label="Voice Registration Status", interactive=False)
+                gr.Markdown("---")
+                with gr.Row():
+                    lv_gen_char = gr.Dropdown(choices=_lv_list_voices(), value="Neel", label="Character")
+                    lv_gen_lang = gr.Dropdown(choices=list(_LV_LANGS.keys()), value="Bengali (bn)", label="Language")
+                    lv_gen_engine = gr.Radio(
+                        choices=["Chatterbox Multilingual", "AI4Bharat IndicF5"],
+                        value="Chatterbox Multilingual",
+                        label="TTS Engine",
+                    )
+                lv_dialogue = gr.Textbox(lines=3, label="Dialogue Script", placeholder="Enter Bengali, Hindi, or Indian English dialogue...")
+                with gr.Row():
+                    lv_exag = gr.Slider(0.1, 1.5, value=0.5, step=0.05, label="Emotion / Exaggeration")
+                    lv_cfg = gr.Slider(0.1, 1.0, value=0.5, step=0.05, label="Voice Adherence (CFG)")
+                lv_override = gr.Audio(label="Optional One-Off Reference Sample Override", type="filepath")
+                lv_gen_btn = gr.Button("🎙️ Generate Dialogue .wav", variant="primary")
+                lv_out_audio = gr.Audio(label="Generated Dialogue", type="filepath")
+                lv_gen_status = gr.Textbox(label="Generation Log", interactive=False)
+
+                def _on_lv_reg(c_name, custom_n, audio_p):
+                    msg, updated = _lv_register(c_name, custom_n, audio_p)
+                    return msg, gr.update(choices=updated)
+
+                lv_reg_btn.click(
+                    fn=_on_lv_reg,
+                    inputs=[lv_cast_dd, lv_custom_name, lv_sample_audio],
+                    outputs=[lv_reg_status, lv_gen_char],
+                )
+                lv_gen_btn.click(
+                    fn=_lv_generate,
+                    inputs=[lv_gen_char, lv_gen_lang, lv_gen_engine, lv_dialogue, lv_exag, lv_cfg, lv_override],
+                    outputs=[lv_out_audio, lv_gen_status],
+                )
+
         # Bottom Toolbar
         with gr.Row():
             flush_vram_btn = gr.Button("🧹 Flush VRAM Cache", variant="secondary", size="sm")
