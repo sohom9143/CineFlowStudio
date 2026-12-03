@@ -112,6 +112,35 @@ def create_and_train_character(
     yield "\n".join(telemetry_lines[-12:]), None, gr.update(choices=get_cast_roster())
 
 
+def _generate_free_colab_voice(dialogue_text: str, speaker: str, out_wav: Path) -> Optional[Path]:
+    """Generate free 0-VRAM dialogue audio in Colab (edge-tts fallback -> 24kHz mono wav)."""
+    if not dialogue_text or not dialogue_text.strip():
+        return None
+    try:
+        import asyncio
+        import edge_tts
+
+        voice_id = "bn-IN-BashkarNeural" if speaker in ("Neel", "Dev", "Rohini_Baba") else "bn-IN-TanishaaNeural"
+        tmp_mp3 = out_wav.with_suffix(".mp3")
+
+        async def _run():
+            comm = edge_tts.Communicate(dialogue_text.strip(), voice_id)
+            await comm.save(str(tmp_mp3))
+
+        asyncio.run(_run())
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(tmp_mp3), "-ar", "24000", "-ac", "1", str(out_wav)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        if tmp_mp3.exists():
+            tmp_mp3.unlink()
+        return out_wav if out_wav.is_file() else None
+    except Exception:
+        return None
+
+
 def run_scene_director(
     mode: str,
     casual_prompt: str,
@@ -130,17 +159,24 @@ def run_scene_director(
 
     if mode.startswith("Casual"):
         log = (
-            f"[Casual Mode] Prompt: {casual_prompt}\n"
+            f"[Casual Mode — Free Colab T4] Prompt: {casual_prompt}\n"
             f"Audio Prompt: {casual_audio_prompt or 'None'}\n"
             f"LTX-2.3 Model: {LTX_MODEL_PATH} ({'Found' if ltx_exists else 'Missing'})"
         )
         return (str(out_mp4) if out_mp4.is_file() else None), log
 
+    resolved_wav: Optional[Path] = None
+    if audio_source == "Upload Local .wav" and uploaded_wav and os.path.isfile(uploaded_wav):
+        resolved_wav = Path(uploaded_wav)
+    elif audio_source == "Generate Voice in Colab (IndicF5/Chatterbox)" and dialogue_text:
+        wav_target = AUDIO_DIR / f"{speaker or 'char'}_{abs(hash(dialogue_text)) % 100000}.wav"
+        resolved_wav = _generate_free_colab_voice(dialogue_text, speaker or "Neel", wav_target)
+
     cast_str = ", ".join(selected_cast or []) or "None"
     log = (
-        f"[Professional Mode]\n"
+        f"[Professional Mode — Free Colab T4]\n"
         f"Cast: {cast_str} | Speaker: {speaker or 'None'} | Framing: {framing}\n"
-        f"Audio Source: {audio_source} | Dialogue: {dialogue_text or 'N/A'}\n"
+        f"Audio Source: {audio_source} | WAV: {resolved_wav.name if resolved_wav else 'None'}\n"
         f"LTX-2.3 Model: {LTX_MODEL_PATH} ({'Found' if ltx_exists else 'Missing'})"
     )
     teardown_vram()

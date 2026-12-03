@@ -10,3 +10,5 @@ onnxruntime
 opencv-python-headless
 soundfile
 librosa
+edge-tts>=6.1.12
+
