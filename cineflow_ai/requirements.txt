@@ -1,0 +1,17 @@
+gradio>=4.44.0
+torch>=2.3.0
+diffusers>=0.31.0
+transformers>=4.45.0
+accelerate>=0.34.0
+peft>=0.13.0
+bitsandbytes>=0.44.0
+safetensors>=0.4.5
+soundfile>=0.12.1
+librosa>=0.10.2
+opencv-python-headless>=4.10.0
+Pillow>=10.4.0
+huggingface_hub>=0.25.0
+scipy>=1.13.0
+numpy>=1.26.4,<2.0.0
+moviepy>=1.0.3
+imageio-ffmpeg>=0.5.1
