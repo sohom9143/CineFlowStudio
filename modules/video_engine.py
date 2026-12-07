@@ -574,7 +574,7 @@ class LTXVideoBackend(BaseVideoBackend):
                 logger.warning(f"[LTX Stage A] Default tokenizer load failed ({tok_err}); trying fast JSON tokenizer fallback...")
                 from transformers import AutoTokenizer
                 fallback_tok = None
-                for tok_repo in (self.MODEL_ID, "google/t5-v1_1-xxl", "google/flan-t5-xxl"):
+                for tok_repo in (self.MODEL_ID, "google-t5/t5-base", "t5-base", "google/t5-v1_1-xxl", "google/flan-t5-xxl"):
                     try:
                         kw = {"subfolder": "tokenizer"} if tok_repo == self.MODEL_ID else {}
                         fallback_tok = AutoTokenizer.from_pretrained(tok_repo, use_fast=True, **kw)
