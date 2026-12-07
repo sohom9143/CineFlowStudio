@@ -2481,7 +2481,7 @@ def main() -> None:
     
     app_instance = CineFlowApp(config_path=args.config)
 
-    if FASTAPI_AVAILABLE and not args.share:
+    if FASTAPI_AVAILABLE:
         fastapi_app = build_fastapi_app(app_instance)
         logger.info(f"Launching Synthai AI / CineFlow Studio on http://{args.host}:{args.port} (Studio UI: '/', Gradio: '/gradio')...")
         uvicorn.run(fastapi_app, host=args.host, port=args.port)
