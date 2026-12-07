@@ -11,4 +11,6 @@ opencv-python-headless
 soundfile
 librosa
 edge-tts>=6.1.12
+sentencepiece==0.2.0
+protobuf==5.29.6
 

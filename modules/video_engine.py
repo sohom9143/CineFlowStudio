@@ -535,6 +535,7 @@ class LTXVideoBackend(BaseVideoBackend):
             logger.info("[LTX Stage A] Using cached prompt embeddings (skipping T5 reload).")
             return self._prompt_embed_cache[cache_key]
 
+        self._last_stage_a_error: Optional[str] = None
         pipeline_cls = getattr(diffusers, "LTXPipeline", None)
         if pipeline_cls is None:
             return None
@@ -608,6 +609,7 @@ class LTXVideoBackend(BaseVideoBackend):
             logger.info("[LTX Stage A] Prompt encoded cleanly. Freeing T5 from System RAM & GPU VRAM...")
             return result
         except Exception as enc_err:
+            self._last_stage_a_error = str(enc_err)
             logger.warning(f"[LTX Stage A] Isolated prompt encoding failed ({enc_err}).")
             return None
         finally:
@@ -723,6 +725,12 @@ class LTXVideoBackend(BaseVideoBackend):
             guidance_scale=config.guidance_scale,
             torch_dtype=torch_dtype,
         )
+        if encoded_embeds is None or encoded_embeds[0] is None:
+            detail = getattr(self, "_last_stage_a_error", None) or "prompt_embeds returned None"
+            raise RuntimeError(
+                f"[LTX Stage A] Isolated T5 prompt encoding failed before Stage B: {detail}. "
+                "Ensure compatible sentencepiece==0.2.0 and protobuf==5.29.6 (or protobuf>=6.32.0) are installed and restart the runtime."
+            )
 
         # Stage B: Load Transformer & VAE in clean FP16 (~4.8 GB)
         model = self.load_model(config)
