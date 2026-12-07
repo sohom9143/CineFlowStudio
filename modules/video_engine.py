@@ -568,7 +568,23 @@ class LTXVideoBackend(BaseVideoBackend):
             except Exception as q_err:
                 logger.warning(f"[LTX Stage A] 4-bit T5 skipped ({q_err}); using standard precision.")
 
-            encode_pipe = pipeline_cls.from_pretrained(self.MODEL_ID, **enc_kwargs)
+            try:
+                encode_pipe = pipeline_cls.from_pretrained(self.MODEL_ID, **enc_kwargs)
+            except Exception as tok_err:
+                logger.warning(f"[LTX Stage A] Default tokenizer load failed ({tok_err}); trying fast JSON tokenizer fallback...")
+                from transformers import AutoTokenizer
+                fallback_tok = None
+                for tok_repo in (self.MODEL_ID, "google/t5-v1_1-xxl", "google/flan-t5-xxl"):
+                    try:
+                        kw = {"subfolder": "tokenizer"} if tok_repo == self.MODEL_ID else {}
+                        fallback_tok = AutoTokenizer.from_pretrained(tok_repo, use_fast=True, **kw)
+                        break
+                    except Exception:
+                        continue
+                if fallback_tok is None:
+                    raise tok_err
+                enc_kwargs["tokenizer"] = fallback_tok
+                encode_pipe = pipeline_cls.from_pretrained(self.MODEL_ID, **enc_kwargs)
             if text_encoder_4bit is None and hasattr(encode_pipe, "text_encoder") and encode_pipe.text_encoder is not None:
                 encode_pipe.text_encoder.to(self.memory_manager.device)
 
@@ -768,6 +784,11 @@ class LTXVideoBackend(BaseVideoBackend):
                     if "negative_prompt_attention_mask" in sig.parameters and npam is not None:
                         call_kwargs["negative_prompt_attention_mask"] = npam.to(dev)
                 else:
+                    if getattr(active_pipe, "text_encoder", None) is None:
+                        raise RuntimeError(
+                            "Stage A T5 prompt encoding failed and Stage B has text_encoder=None. "
+                            "In Colab, run `!pip install -q --upgrade protobuf sentencepiece` and restart runtime."
+                        )
                     call_kwargs["prompt"] = effective_prompt
                     if "negative_prompt" in sig.parameters and config.negative_prompt:
                         call_kwargs["negative_prompt"] = config.negative_prompt
